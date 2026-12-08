@@ -58,6 +58,7 @@ fn params_from_manifest(m: &BTreeMap<String, Param>) -> Params {
         },
         overlay_amount: num("overlay_amount", 1.0),
         life: num("life", 1.0),
+        ..Params::default()
     }
 }
 
@@ -239,8 +240,16 @@ mod tests {
 
     #[test]
     fn params_survive_the_manifest() {
-        let p = Params { speed: 0.5, intensity: 1.25, depth: 0.0, motion: Motion::Drift, tint: Tint::Mono, volume: 0.3, overlay: Overlay::Snow, overlay_amount: 0.7, life: 0.4 };
+        let p = Params { speed: 0.5, intensity: 1.25, depth: 0.0, motion: Motion::Drift, tint: Tint::Mono, volume: 0.3, overlay: Overlay::Snow, overlay_amount: 0.7, life: 0.4, ..Params::default() };
         assert_eq!(params_from_manifest(&params_to_manifest(&p)), p);
+    }
+
+    #[test]
+    fn framing_is_not_shared() {
+        let p = Params { zoom: 0.0, pan_x: -1.0, pan_y: 0.5, ..Params::default() };
+        let m = params_to_manifest(&p);
+        assert!(!m.contains_key("zoom") && !m.contains_key("pan_x") && !m.contains_key("pan_y"));
+        assert_eq!(params_from_manifest(&m), Params::default());
     }
 
     #[test]

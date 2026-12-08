@@ -68,8 +68,12 @@ pub fn restart_shell() {
 
 fn on_screen(x: i32, y: i32, w: u32, h: u32, body: &str) -> anyhow::Result<String> {
     script(&format!(
-        "desktops().forEach(function(d){{ var g = screenGeometry(d.screen); if (g.x=={x} && g.y=={y} && g.width=={w} && g.height=={h}) {{ {body} }} }});"
+        "desktops().forEach(function(d){{ if (d.screen < 0 || d.screen >= screenCount) return; var g = screenGeometry(d.screen); if (g.x=={x} && g.y=={y} && g.width=={w} && g.height=={h}) {{ {body} }} }});"
     ))
+}
+
+fn first_original(read: &str) -> Option<Result<Original, serde_json::Error>> {
+    serde_json::Deserializer::from_str(read.trim()).into_iter::<Original>().next()
 }
 
 pub fn take(x: i32, y: i32, w: u32, h: u32) -> anyhow::Result<Option<Original>> {
@@ -80,7 +84,11 @@ pub fn take(x: i32, y: i32, w: u32, h: u32) -> anyhow::Result<Option<Original>> 
         h,
         "d.currentConfigGroup = ['Wallpaper', d.wallpaperPlugin, 'General']; var c = {}; d.configKeys.forEach(function(k){ c[k] = String(d.readConfig(k)); }); print(JSON.stringify({plugin: d.wallpaperPlugin, config: c}));",
     )?;
-    let original: Original = serde_json::from_str(read.trim()).map_err(|e| anyhow::anyhow!("no Plasma desktop at {x},{y} {w}x{h} ({e})"))?;
+    let original = match first_original(&read) {
+        Some(Ok(o)) => o,
+        Some(Err(e)) => anyhow::bail!("no Plasma desktop at {x},{y} {w}x{h} ({e})"),
+        None => anyhow::bail!("no Plasma desktop at {x},{y} {w}x{h}"),
+    };
     if original.plugin == PLUGIN {
         return Ok(None);
     }
@@ -102,4 +110,21 @@ pub fn give_back(x: i32, y: i32, w: u32, h: u32, original: &Original) -> anyhow:
     )?;
     log::info!("plasma: screen at {x},{y} back to {}", original.plugin);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_desktop_on_the_same_screen_is_ignored() {
+        let one = r#"{"plugin":"org.kde.image","config":{"Image":"file:///usr/share/wallpapers/Next/","SlidePaths":"/usr/share/wallpapers/"}}"#;
+        let other = r#"{"plugin":"org.kde.color","config":{}}"#;
+        let read = format!("{one}{other}\n");
+        let got = first_original(&read).unwrap().unwrap();
+        assert_eq!(got.plugin, "org.kde.image");
+        assert_eq!(got.config["Image"], "file:///usr/share/wallpapers/Next/");
+        assert!(first_original("\n").is_none());
+        assert!(first_original("not json").unwrap().is_err());
+    }
 }

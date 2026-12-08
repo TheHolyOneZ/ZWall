@@ -6,6 +6,7 @@ pub struct Video {
     paused: bool,
     volume: f64,
     speed: f64,
+    framing: [f64; 4],
 }
 
 impl Video {
@@ -30,7 +31,7 @@ impl Video {
         })
         .map_err(|e| anyhow::anyhow!("mpv: {e}"))?;
         mpv.command("loadfile", &[path]).map_err(|e| anyhow::anyhow!("mpv could not open {path}: {e}"))?;
-        Ok(Self { gl: None, mpv, paused: false, volume: 0.0, speed: 1.0 })
+        Ok(Self { gl: None, mpv, paused: false, volume: 0.0, speed: 1.0, framing: [1.0, 0.0, 0.0, 0.0] })
     }
 
     pub fn new_wayland(display: *mut std::ffi::c_void, surface: *mut std::ffi::c_void, w: u32, h: u32, path: &str) -> anyhow::Result<Self> {
@@ -49,7 +50,7 @@ impl Video {
         .map_err(|e| anyhow::anyhow!("mpv: {e}"))?;
         let gl = gl::GlTarget::new(&mpv, display, surface, w, h)?;
         mpv.command("loadfile", &[path]).map_err(|e| anyhow::anyhow!("mpv could not open {path}: {e}"))?;
-        Ok(Self { gl: Some(gl), mpv, paused: false, volume: 0.0, speed: 1.0 })
+        Ok(Self { gl: Some(gl), mpv, paused: false, volume: 0.0, speed: 1.0, framing: [1.0, 0.0, 0.0, 0.0] })
     }
 
     pub fn draw(&mut self) {
@@ -77,6 +78,15 @@ impl Video {
         if (self.speed - speed).abs() > 0.001 {
             self.speed = speed;
             let _ = self.mpv.set_property("speed", speed);
+        }
+    }
+
+    pub fn set_framing(&mut self, framing: [f64; 4]) {
+        for (i, name) in ["panscan", "video-zoom", "video-align-x", "video-align-y"].into_iter().enumerate() {
+            if (self.framing[i] - framing[i]).abs() > 0.001 {
+                self.framing[i] = framing[i];
+                let _ = self.mpv.set_property(name, framing[i]);
+            }
         }
     }
 }

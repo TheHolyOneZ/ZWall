@@ -9,7 +9,7 @@ import { WidgetLayer } from "./WidgetLayer";
 import * as addWidget from "../lib/widgets";
 import { byPath, resolve, useStore, useThumb } from "../lib/store";
 import { registerTarget } from "../lib/targets";
-import type { Monitor } from "../lib/types";
+import { screenKey, type Monitor } from "../lib/types";
 import { LookLayer, Preview } from "./Preview";
 import { ScreenAutomations } from "./ScreenAutomations";
 import { screenMenu } from "../lib/menus";
@@ -329,6 +329,11 @@ function Screen({ p, canvas, index, px, py, lit, arranging, moving, onMoveStart,
   const canWidgets = useStore((s) => s.engine?.backend === "plasma" || s.engine?.backend === "mock");
   const onShelf = !!byPath(library, p.m.wallpaper);
   const thumb = useThumb(w);
+  const framing = useStore((s) => {
+    if (!w || (w.kind !== "photo" && w.kind !== "video")) return undefined;
+    const all = s.engine?.params;
+    return (p.m.span ? undefined : all?.[screenKey(w.path, p.m.name)]) ?? all?.[w.path];
+  });
   const [hover, setHover] = useState(false);
 
   return (
@@ -350,7 +355,7 @@ function Screen({ p, canvas, index, px, py, lit, arranging, moving, onMoveStart,
           {w ? (
             <motion.div key={`${w.id}:${p.m.span ?? ""}`} className="absolute" style={canvas} initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6, ease: [0.2, 0.7, 0.2, 1] }}>
               <LookLayer path={w.path}>
-                <Preview look={w.look} src={thumb} px={px} py={py} paused={paused !== "none"} />
+                <Preview look={w.look} src={thumb} px={px} py={py} paused={paused !== "none"} framing={framing} />
               </LookLayer>
             </motion.div>
           ) : (

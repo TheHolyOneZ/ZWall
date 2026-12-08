@@ -98,6 +98,9 @@ pub struct FrameInputs {
     pub layer_amount: f32,
 
     pub life: f32,
+
+    pub pan: [f32; 2],
+    pub zoom: f32,
 }
 
 #[repr(C)]
@@ -114,6 +117,9 @@ struct Uniforms {
     tint: [f32; 4],
     ripple: [f32; 4],
     grade: [f32; 4],
+    pan: [f32; 2],
+    zoom: f32,
+    pad: f32,
 }
 
 struct Device {
@@ -285,7 +291,7 @@ fn uniforms(size: [f32; 2], time: f32, f: &FrameInputs, scale: f32) -> Uniforms 
     let ripple = [f.ripple[0] * scale, f.ripple[1] * scale, f.ripple[2], f.ripple[3]];
 
     let grade = [f.grade[0], f.grade[1], f.grade[2], f.life];
-    Uniforms { resolution: size, canvas: s2(f.canvas), origin: s2(f.origin), cursor: f.cursor, time, speed: 1.0, intensity: f.intensity, depth: f.depth, tint: f.tint, ripple, grade }
+    Uniforms { resolution: size, canvas: s2(f.canvas), origin: s2(f.origin), cursor: f.cursor, time, speed: 1.0, intensity: f.intensity, depth: f.depth, tint: f.tint, ripple, grade, pan: f.pan, zoom: f.zoom, pad: 0.0 }
 }
 
 struct Downscale {
@@ -465,6 +471,11 @@ impl Scene {
 }
 
 pub fn snapshot(gpu: &mut Gpu, source: &Source, width: u32, height: u32, time: f32) -> anyhow::Result<image::RgbaImage> {
+    let f = FrameInputs { canvas: [width as f32, height as f32], origin: [0.0; 2], cursor: [0.0; 2], speed: 1.0, intensity: 1.0, depth: 1.0, tint: [0.0; 4], ripple: [0.0; 4], grade: [1.0; 3], layer_amount: 1.0, life: 1.0, pan: [0.0; 2], zoom: 1.0 };
+    render_image(gpu, source, width, height, time, &f)
+}
+
+fn render_image(gpu: &mut Gpu, source: &Source, width: u32, height: u32, time: f32, f: &FrameInputs) -> anyhow::Result<image::RgbaImage> {
     let Device { device, queue, .. } = gpu.device(None)?;
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
@@ -479,9 +490,8 @@ pub fn snapshot(gpu: &mut Gpu, source: &Source, width: u32, height: u32, time: f
         view_formats: &[],
     });
     let pipeline = Pipeline::new(device, queue, source, format);
-    let f = FrameInputs { canvas: [width as f32, height as f32], origin: [0.0; 2], cursor: [0.0; 2], speed: 1.0, intensity: 1.0, depth: 1.0, tint: [0.0; 4], ripple: [0.0; 4], grade: [1.0; 3], layer_amount: 1.0, life: 1.0 };
     let view = target.create_view(&Default::default());
-    let mut enc = pipeline.draw(device, queue, &view, &uniforms([width as f32, height as f32], time, &f, 1.0));
+    let mut enc = pipeline.draw(device, queue, &view, &uniforms([width as f32, height as f32], time, f, 1.0));
 
     let row = (width * 4).div_ceil(256) * 256;
     let buf = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (row * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -568,6 +578,48 @@ mod tests {
                 .validate(&module)
                 .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         }
+    }
+
+    #[test]
+    fn photos_fit_fill_and_move_on_a_portrait_screen() {
+        let mut gpu = Gpu::new();
+        if gpu.adapter_name().is_none() {
+            return;
+        }
+        let stripes = image::RgbaImage::from_fn(160, 90, |x, _| match x * 3 / 160 {
+            0 => image::Rgba([255, 0, 0, 255]),
+            1 => image::Rgba([0, 255, 0, 255]),
+            _ => image::Rgba([0, 0, 255, 255]),
+        });
+        let source = Source::Image(stripes, None, None);
+        let (w, h) = (90, 160);
+        let mut shot = |zoom: f32, pan: [f32; 2]| {
+            let f = FrameInputs { canvas: [w as f32, h as f32], origin: [0.0; 2], cursor: [0.0; 2], speed: 1.0, intensity: 1.0, depth: 0.0, tint: [0.0; 4], ripple: [0.0; 4], grade: [1.0; 3], layer_amount: 1.0, life: 0.0, pan, zoom };
+            render_image(&mut gpu, &source, w, h, 0.0, &f).unwrap()
+        };
+        let rgb = |img: &image::RgbaImage, x: u32, y: u32| {
+            let p = img.get_pixel(x, y).0;
+            [p[0] > 128, p[1] > 128, p[2] > 128]
+        };
+        let (black, red, green, blue) = ([false; 3], [true, false, false], [false, true, false], [false, false, true]);
+
+        let fit = shot(0.0, [0.0, 0.0]);
+        assert_eq!(rgb(&fit, 45, 10), black);
+        assert_eq!(rgb(&fit, 45, 150), black);
+        assert_eq!(rgb(&fit, 5, 80), red);
+        assert_eq!(rgb(&fit, 45, 80), green);
+        assert_eq!(rgb(&fit, 85, 80), blue);
+
+        let top = shot(0.0, [0.0, -1.0]);
+        assert_eq!(rgb(&top, 45, 20), green);
+        assert_eq!(rgb(&top, 45, 80), black);
+
+        let fill = shot(1.0, [0.0, 0.0]);
+        for (x, y) in [(2, 2), (45, 80), (87, 157)] {
+            assert_eq!(rgb(&fill, x, y), green, "fill at {x},{y}");
+        }
+        assert_eq!(rgb(&shot(1.0, [-1.0, 0.0]), 45, 80), red);
+        assert_eq!(rgb(&shot(1.0, [1.0, 0.0]), 45, 80), blue);
     }
 
     #[test]

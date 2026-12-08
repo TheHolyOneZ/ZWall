@@ -12,6 +12,8 @@ struct Frame {
     tint: vec4f,
     ripple: vec4f,
     grade: vec4f,
+    pan: vec2f,
+    zoom: f32,
 };
 
 @group(0) @binding(0) var<uniform> F: Frame;

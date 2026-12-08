@@ -5,3 +5,4 @@ target/
 /release.txt
 /src-tauri/gen/
 /Issue/
+/.gitignore

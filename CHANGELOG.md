@@ -7,6 +7,23 @@ Installers for every version are available on the official website:
 
 ---
 
+## [0.1.5] — 2026-12-08
+
+A user reported several problems with portrait screens on KDE Plasma and asked for a way to choose how a picture fills the screen. All of it is fixed or added in this release.
+
+### Fixed
+- **A screen turned to portrait got no wallpaper on KDE Plasma.** A user reported this with a rotated 2560 × 1440 screen. ZWall read the screen's size before rotation, so Plasma turned the wallpaper down. Rotated screens now get their wallpaper straight away.
+- **Screen changes needed a restart.** Rotating a screen, changing its resolution or scale, or plugging one in or out is now picked up within a couple of seconds on every desktop, not only on Windows.
+- **"Plasma didn't accept the wallpaper" with "trailing characters" on one screen.** Plasma can keep a leftover desktop for a screen that isn't connected any more, and ZWall took it for a second desktop on your real screen. Leftover desktops are now skipped.
+- **Opening ZWall again did nothing while its window was minimized** on Linux with Wayland. A user reported this too. Starting ZWall from the app menu or choosing *Open* in the tray now brings the window back.
+- **The engine log filled up on KDE Plasma.** Every pointer update from KWin was written to `engine.log`, which could grow to tens of megabytes in a few hours. Those lines are gone.
+- **On Hyprland, following the mouse and fullscreen detection were off on a rotated screen.**
+
+### Added
+- **Size and position for photos and videos.** A user asked for this because a 16:9 video lost most of its width on a portrait screen and its top and bottom on an ultrawide. Three new sliders in the details panel: *Size* goes from the whole picture with black bars, to filling the screen (as before), to twice as close. *Position across* and *Position up / down* pick which part stays in view, or where the picture sits between the bars. Each screen can have its own through the screen picker, double-clicking a slider resets it, and the Stage shows the result. These settings stay on your PC and are not put into shared `.zwall` files.
+
+---
+
 ## [0.1.4] — 2026-11-20
 
 ### Fixed

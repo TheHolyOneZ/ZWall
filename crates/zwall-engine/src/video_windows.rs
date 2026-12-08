@@ -17,6 +17,7 @@ pub struct Video {
     paused: bool,
     volume: f64,
     speed: f64,
+    framing: [f64; 4],
 }
 
 pub fn mpv_exe() -> Option<PathBuf> {
@@ -75,7 +76,7 @@ impl Video {
         if pipe.is_none() {
             log::warn!("mpv: no control pipe; the video plays but can't be paused or muted");
         }
-        Ok(Self { child, pipe, paused: false, volume: 0.0, speed: 1.0 })
+        Ok(Self { child, pipe, paused: false, volume: 0.0, speed: 1.0, framing: [1.0, 0.0, 0.0, 0.0] })
     }
 
     fn send(&mut self, args: serde_json::Value) {
@@ -128,6 +129,15 @@ impl Video {
         if (self.speed - speed).abs() > 0.001 {
             self.speed = speed;
             self.send(serde_json::json!(["set_property", "speed", speed]));
+        }
+    }
+
+    pub fn set_framing(&mut self, framing: [f64; 4]) {
+        for (i, name) in ["panscan", "video-zoom", "video-align-x", "video-align-y"].into_iter().enumerate() {
+            if (self.framing[i] - framing[i]).abs() > 0.001 {
+                self.framing[i] = framing[i];
+                self.send(serde_json::json!(["set_property", name, framing[i]]));
+            }
         }
     }
 }
