@@ -74,6 +74,7 @@ pub fn state_json(s: &State, on_battery: bool) -> String {
         let y1 = group.iter().map(|o| s.desk(o).1 + o.height as i32).max().unwrap();
         let (mx, my) = s.desk(m);
         let params = s.params_for(path, &m.name);
+        let framing = if m.span.is_some() { s.params.get(path).copied().unwrap_or_default() } else { params };
         let k = kind(path);
         let rest = crate::conditions::rest_of(&m.name, &s.resting).unwrap_or("");
         let audible = (k == "video" || k == "web") && rest != "paused" && heard.insert(path.clone());
@@ -113,6 +114,8 @@ pub fn state_json(s: &State, on_battery: bool) -> String {
                 "depth": params.depth,
                 "motion": params.motion,
                 "tint": params.tint,
+                "zoom": framing.zoom.clamp(0.0, 2.0),
+                "pan": [framing.pan_x.clamp(-1.0, 1.0), framing.pan_y.clamp(-1.0, 1.0)],
                 "volume": if audible && !crate::desktop::muted(&s.settings) { s.settings.volume as f32 / 100.0 * params.volume } else { 0.0 },
             }),
         );
@@ -148,12 +151,26 @@ pub fn run(hub: Arc<Hub>, mut backend: Box<dyn Backend>, stop: Arc<AtomicBool>, 
     let mut last_saver = Instant::now();
     let mut meter = crate::gpu::Meter::new();
     let mut last_gpu = Instant::now();
+    let mut last_monitors = Instant::now();
 
     while !stop.load(Ordering::Relaxed) && !hub.quitting() {
+        if last_monitors.elapsed() >= Duration::from_secs(2) {
+            last_monitors = Instant::now();
+            match backend.monitors() {
+                Ok(found) if !found.is_empty() => {
+                    if hub.refresh_monitors(found) {
+                        log::info!("displays changed; now {} monitor(s)", hub.snapshot().monitors.len());
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => log::warn!("couldn't re-read the displays: {e:#}"),
+            }
+        }
         crate::automation::tick(&hub);
         crate::blend::tick(&hub);
         crate::depth::scan(&hub);
         let s = hub.snapshot();
+        taken.retain(|n| s.monitors.iter().any(|m| &m.name == n));
 
         if s.widgets.iter().any(|w| w.kind == "system" || w.kind == "battery") {
             if let Some(v) = stats.sample() {
@@ -295,5 +312,24 @@ mod tests {
         assert_eq!(m["C"]["kind"], "shader");
         assert_eq!(m["C"]["shader"], "rain");
         assert_eq!(m["A"]["url"], "file:///v/clip.mkv");
+        assert_eq!(m["A"]["zoom"], json!(1.0));
+        assert_eq!(m["A"]["pan"], json!([0.0, 0.0]));
+    }
+
+    #[test]
+    fn framing_follows_the_screen_but_spans_share_one() {
+        let mon = |name: &str, x, wallpaper: &str, span: Option<&str>| Monitor { name: name.into(), x, y: 0, width: 100, height: 50, scale: 1.0, primary: false, wallpaper: Some(wallpaper.into()), span: span.map(String::from) };
+        let mut s = State { monitors: vec![mon("A", 0, "/v/clip.mkv", Some("A+B")), mon("B", 100, "/v/clip.mkv", Some("A+B")), mon("C", 200, "/p/sea.jpg", None)], ..Default::default() };
+        s.params.insert("/v/clip.mkv".into(), zwall_ipc::Params { zoom: 0.5, pan_x: -1.0, ..Default::default() });
+        s.params.insert(zwall_ipc::screen_key("/v/clip.mkv", "B"), zwall_ipc::Params { zoom: 2.0, pan_y: 1.0, ..Default::default() });
+        s.params.insert(zwall_ipc::screen_key("/p/sea.jpg", "C"), zwall_ipc::Params { zoom: 0.0, pan_y: -0.5, ..Default::default() });
+        let v: Value = serde_json::from_str(&state_json(&s, false)).unwrap();
+        let m = &v["monitors"];
+        for n in ["A", "B"] {
+            assert_eq!(m[n]["zoom"], json!(0.5), "{n}");
+            assert_eq!(m[n]["pan"], json!([-1.0, 0.0]), "{n}");
+        }
+        assert_eq!(m["C"]["zoom"], json!(0.0));
+        assert_eq!(m["C"]["pan"], json!([0.0, -0.5]));
     }
 }

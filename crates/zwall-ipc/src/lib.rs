@@ -185,6 +185,10 @@ pub struct Params {
 
     #[serde(default)]
     pub life: f32,
+
+    pub zoom: f32,
+    pub pan_x: f32,
+    pub pan_y: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -196,7 +200,7 @@ pub struct SceneInfo {
 
 impl Default for Params {
     fn default() -> Self {
-        Self { speed: 1.0, intensity: 1.0, depth: 0.0, motion: Motion::Mouse, tint: Tint::Original, volume: 1.0, overlay: Overlay::None, overlay_amount: 1.0, life: 0.0 }
+        Self { speed: 1.0, intensity: 1.0, depth: 0.0, motion: Motion::Mouse, tint: Tint::Original, volume: 1.0, overlay: Overlay::None, overlay_amount: 1.0, life: 0.0, zoom: 1.0, pan_x: 0.0, pan_y: 0.0 }
     }
 }
 
@@ -733,5 +737,12 @@ mod screen_tests {
         assert_eq!(s.params_for("/a.jpg", "DP-1").speed, 2.0);
         assert_eq!(s.params_for("/a.jpg", "DP-3").speed, 0.5);
         assert_eq!(key_path(&screen_key("/x@2x.png", "DP-1")), "/x@2x.png");
+    }
+
+    #[test]
+    fn older_saves_keep_filling_the_screen() {
+        let p: Params = serde_json::from_str(r#"{"speed":2.0,"depth":0.5,"overlay_amount":0.7,"life":0.3}"#).unwrap();
+        assert_eq!((p.zoom, p.pan_x, p.pan_y), (1.0, 0.0, 0.0));
+        assert_eq!((p.speed, p.depth, p.overlay_amount, p.life), (2.0, 0.5, 0.7, 0.3));
     }
 }

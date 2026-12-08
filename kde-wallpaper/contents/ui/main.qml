@@ -40,6 +40,8 @@ WallpaperItem {
     readonly property var gradeRgb: mon && mon.grade ? mon.grade : [1, 1, 1]
     readonly property var rect: mon ? mon.rect : [0, 0, width, height]
     readonly property var canvas: mon ? mon.canvas : [0, 0, width, height]
+    readonly property real zoom: mon && mon.zoom !== undefined ? mon.zoom : 1
+    readonly property var pan: mon && mon.pan ? mon.pan : [0, 0]
 
     function apply(msg) {
         if (msg.t === "state") {
@@ -188,6 +190,8 @@ WallpaperItem {
             }
 
             property vector4d grade: Qt.vector4d(root.gradeRgb[0], root.gradeRgb[1], root.gradeRgb[2], root.mon && root.mon.life !== undefined ? root.mon.life : 1)
+            property vector2d pan: Qt.vector2d(root.pan[0], root.pan[1])
+            property real zoom: root.zoom
             property vector4d ripple: {
                 const age = root.clock - root.rippleStart;
                 return age >= 0 && age < 2.5 ? Qt.vector4d(root.rippleX, root.rippleY, age, 1) : Qt.vector4d(0, 0, 0, 0);
@@ -222,12 +226,22 @@ WallpaperItem {
             }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+        }
+
         VideoOutput {
             id: video
-            x: -(root.rect[0] - root.canvas[0])
-            y: -(root.rect[1] - root.canvas[1])
-            width: root.canvas[2]
-            height: root.canvas[3]
+            readonly property real srcW: sourceRect.width > 0 ? sourceRect.width : root.canvas[2]
+            readonly property real srcH: sourceRect.height > 0 ? sourceRect.height : root.canvas[3]
+            readonly property real fit: Math.min(root.canvas[2] / srcW, root.canvas[3] / srcH)
+            readonly property real fill: Math.max(root.canvas[2] / srcW, root.canvas[3] / srcH)
+            readonly property real size: root.zoom <= 1 ? fit + (fill - fit) * Math.max(0, root.zoom) : fill * Math.min(2, root.zoom)
+            width: srcW * size
+            height: srcH * size
+            x: -(root.rect[0] - root.canvas[0]) + (root.canvas[2] - width) * (root.pan[0] + 1) / 2
+            y: -(root.rect[1] - root.canvas[1]) + (root.canvas[3] - height) * (root.pan[1] + 1) / 2
             fillMode: VideoOutput.PreserveAspectCrop
         }
 

@@ -11,10 +11,17 @@ fn fs_main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let dim = vec2f(textureDimensions(tex));
     let screen = ripple_warp(pos.xy + F.origin) / F.canvas;
 
-    let scale = max(F.canvas.x / dim.x, F.canvas.y / dim.y) * 1.08;
-    let size = dim * scale / F.canvas;
-    let breathe = 1.0 + 0.006 * sin(F.time * 0.2);
-    let uv0 = ((screen - 0.5) / size) / breathe + 0.5;
+    let fit = min(F.canvas.x / dim.x, F.canvas.y / dim.y);
+    let fill = max(F.canvas.x / dim.x, F.canvas.y / dim.y);
+    let z = clamp(F.zoom, 0.0, 2.0);
+    let frame = dim * select(mix(fit, fill, z), fill * z, z > 1.0) / F.canvas;
+    let size = frame * (1.0 + 0.08 * min(z, 1.0));
+    let centre = 0.5 + (1.0 - frame) * clamp(F.pan, vec2f(-1.0), vec2f(1.0)) * 0.5;
+    let breathe = 1.0 + 0.006 * min(z, 1.0) * sin(F.time * 0.2);
+    let uv0 = ((screen - centre) / size) / breathe + 0.5;
+    if (any(uv0 < vec2f(0.0)) || any(uv0 > vec2f(1.0))) {
+        return vec4f(0.0, 0.0, 0.0, 1.0);
+    }
     let shift = F.cursor * vec2f(0.024, 0.015) * F.depth;
 
     var uv = uv0;

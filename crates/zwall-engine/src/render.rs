@@ -99,7 +99,7 @@ pub fn run(hub: Arc<Hub>, mut backend: Box<dyn Backend>, stop: Arc<AtomicBool>) 
 
     while !stop.load(Ordering::Relaxed) && !hub.quitting() {
         let frame_start = Instant::now();
-        if backend.name() == "windows" && last_monitors.elapsed() >= Duration::from_secs(2) {
+        if last_monitors.elapsed() >= Duration::from_secs(2) {
             last_monitors = Instant::now();
             match backend.monitors() {
                 Ok(found) if !found.is_empty() => {
@@ -208,6 +208,7 @@ pub fn run(hub: Arc<Hub>, mut backend: Box<dyn Backend>, stop: Arc<AtomicBool>) 
                 v.set_speed(params.speed as f64 * if rest == Some("calm") { 0.3 } else { 1.0 });
                 let on = audible.contains_key(k) && !crate::desktop::muted(&s.settings);
                 v.set_volume(if on { s.settings.volume as f64 * params.volume as f64 } else { 0.0 });
+                v.set_framing(crate::video::framing(&params));
                 v.draw();
             }
         }
@@ -274,6 +275,8 @@ pub fn run(hub: Arc<Hub>, mut backend: Box<dyn Backend>, stop: Arc<AtomicBool>) 
                 grade: crate::conditions::grade(&s.settings, calm),
                 layer_amount: params.overlay_amount,
                 life: params.life,
+                pan: [params.pan_x, params.pan_y],
+                zoom: params.zoom,
             };
             if let Err(e) = scene.render(&gpu, &inputs) {
                 log::warn!("{key}: render failed: {e:#}");

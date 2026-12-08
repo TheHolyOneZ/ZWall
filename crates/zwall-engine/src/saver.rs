@@ -54,6 +54,8 @@ impl Saver {
                         grade: crate::conditions::grade(&s.settings, false),
                         layer_amount: 1.0,
                         life: s.params_for(&path_of(key, s), key.strip_prefix("saver:").unwrap_or(key)).life,
+                        pan: [0.0; 2],
+                        zoom: 1.0,
                     };
                     if let Err(e) = scene.render(gpu, &f) {
                         log::warn!("{key}: {e:#}");

@@ -45,18 +45,14 @@ impl Hyprland {
     }
 
     fn monitors(&self) -> Vec<Mon> {
-        self.ask("monitors").and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().map(|m| {
-            let scale = m["scale"].as_f64().unwrap_or(1.0).max(0.1);
+        self.ask("monitors").and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().map(Self::mon).collect()
+    }
 
-            Mon {
-                x: m["x"].as_f64().unwrap_or(0.0),
-                y: m["y"].as_f64().unwrap_or(0.0),
-                w: m["width"].as_f64().unwrap_or(0.0) / scale,
-                h: m["height"].as_f64().unwrap_or(0.0) / scale,
-                scale,
-                workspace: m["activeWorkspace"]["id"].as_i64().unwrap_or(0),
-            }
-        }).collect()
+    fn mon(m: &Value) -> Mon {
+        let scale = m["scale"].as_f64().unwrap_or(1.0).max(0.1);
+        let (w, h) = (m["width"].as_f64().unwrap_or(0.0) / scale, m["height"].as_f64().unwrap_or(0.0) / scale);
+        let (w, h) = if m["transform"].as_u64().unwrap_or(0) % 2 == 1 { (h, w) } else { (w, h) };
+        Mon { x: m["x"].as_f64().unwrap_or(0.0), y: m["y"].as_f64().unwrap_or(0.0), w, h, scale, workspace: m["activeWorkspace"]["id"].as_i64().unwrap_or(0) }
     }
 
     fn to_physical(mons: &[Mon], x: f64, y: f64) -> (i32, i32) {
@@ -121,5 +117,23 @@ impl Hyprland {
             }
         }
         Some(hit as f32 / (cols * rows) as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotated_monitors_swap_width_and_height() {
+        let m = |transform: u64| Hyprland::mon(&serde_json::json!({"x": 3440, "y": 0, "width": 2560, "height": 1440, "scale": 1.0, "transform": transform, "activeWorkspace": {"id": 2}}));
+        for t in [1, 3, 5, 7] {
+            assert_eq!((m(t).w, m(t).h), (1440.0, 2560.0), "transform {t}");
+        }
+        for t in [0, 2, 4, 6] {
+            assert_eq!((m(t).w, m(t).h), (2560.0, 1440.0), "transform {t}");
+        }
+        let scaled = Hyprland::mon(&serde_json::json!({"x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 2.0, "transform": 1}));
+        assert_eq!((scaled.w, scaled.h), (900.0, 1440.0));
     }
 }

@@ -388,6 +388,14 @@ fn install_icon() {
 
 pub fn open_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
+        #[cfg(target_os = "linux")]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let wayland = w.window_handle().is_ok_and(|h| matches!(h.as_raw(), RawWindowHandle::Wayland(_)));
+            if wayland && !w.is_focused().unwrap_or(false) {
+                let _ = w.hide();
+            }
+        }
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();

@@ -28,11 +28,17 @@ export interface Params {
   overlay_amount: number;
 
   life: number;
+
+  zoom: number;
+  pan_x: number;
+  pan_y: number;
 }
 
 export type Overlay = "none" | "rain" | "snow" | "fireflies" | "grain";
 
-export const DEFAULT_PARAMS: Params = { speed: 1, intensity: 1, depth: 0, motion: "mouse", tint: "original", volume: 1, overlay: "none", overlay_amount: 1, life: 0 };
+export const screenKey = (path: string, monitor: string) => `${path}#screen=${monitor}`;
+
+export const DEFAULT_PARAMS: Params = { speed: 1, intensity: 1, depth: 0, motion: "mouse", tint: "original", volume: 1, overlay: "none", overlay_amount: 1, life: 0, zoom: 1, pan_x: 0, pan_y: 0 };
 
 export interface Settings {
   fps_cap: number;

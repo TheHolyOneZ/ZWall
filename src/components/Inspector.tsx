@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { place, send } from "../lib/actions";
 import { KIND_LABEL } from "../lib/presets";
 import { useStore, useThumb } from "../lib/store";
-import { DEFAULT_PARAMS, type Meta, type Motion, type Overlay, type Params, type Tint, type Wallpaper } from "../lib/types";
+import { DEFAULT_PARAMS, screenKey, type Meta, type Motion, type Overlay, type Params, type Tint, type Wallpaper } from "../lib/types";
 import { bridge } from "../lib/ipc";
 import { RES_LABEL, resOf } from "../lib/search";
 import { LookLayer, Preview } from "./Preview";
@@ -33,8 +33,6 @@ export function Inspector() {
     </AnimatePresence>
   );
 }
-
-export const screenKey = (path: string, monitor: string) => `${path}#screen=${monitor}`;
 
 function useLiveParams(path: string, fallback?: string) {
   const own = useStore((s) => s.engine?.params?.[path]);
@@ -174,6 +172,13 @@ export function InspectorBody({ w }: { w: Wallpaper }) {
             <div className="text-[11px] mt-2 leading-[1.4]" style={{ color: "var(--text-3)" }}>
               {w.kind === "web" ? "Pages can only be on or muted; the level is set inside the page." : "When it plays on several screens, only one copy is heard."}
             </div>
+          </motion.div>
+        )}
+        {(w.kind === "video" || w.kind === "photo") && (
+          <motion.div {...stagger(2)} className="flex flex-col gap-3">
+            <Slider reset={1} label="Size" value={p.zoom} min={0} max={2} step={0.05} format={(v) => (v === 0 ? "whole picture" : v < 1 ? `${Math.round(v * 100)}% to fill` : v === 1 ? "fills the screen" : `${v.toFixed(2)}× zoom`)} onChange={(zoom) => update({ zoom })} />
+            <Slider reset={0} label="Position across" value={p.pan_x} min={-1} max={1} step={0.05} format={(v) => (v === 0 ? "centre" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "left" : "right"}`)} onChange={(pan_x) => update({ pan_x })} />
+            <Slider reset={0} label="Position up / down" value={p.pan_y} min={-1} max={1} step={0.05} format={(v) => (v === 0 ? "centre" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "up" : "down"}`)} onChange={(pan_y) => update({ pan_y })} />
           </motion.div>
         )}
         {w.kind === "video" && <LoopMaker path={w.path} />}

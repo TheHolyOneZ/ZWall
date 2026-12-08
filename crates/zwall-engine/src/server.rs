@@ -575,6 +575,9 @@ impl Hub {
                     volume: params.volume.clamp(0.0, 1.0),
                     overlay_amount: params.overlay_amount.clamp(0.0, 1.5),
                     life: params.life.clamp(0.0, 1.5),
+                    zoom: params.zoom.clamp(0.0, 2.0),
+                    pan_x: params.pan_x.clamp(-1.0, 1.0),
+                    pan_y: params.pan_y.clamp(-1.0, 1.0),
                     ..params
                 };
 
@@ -688,5 +691,15 @@ mod tests {
         let h = hub();
         assert!(h.handle(Request::Clear { monitor: "Z".into() }).is_err());
         assert!(h.handle(Request::Span { path: "p".into(), monitors: vec!["A".into()] }).is_err());
+    }
+
+    #[test]
+    fn framing_is_kept_in_range() {
+        let h = hub();
+        h.handle(Request::SetParams { path: "p".into(), params: Params { zoom: 5.0, pan_x: -3.0, pan_y: 0.4, ..Default::default() } }).unwrap();
+        let p = h.state.lock().unwrap().params["p"];
+        assert_eq!((p.zoom, p.pan_x, p.pan_y), (2.0, -1.0, 0.4));
+        h.handle(Request::SetParams { path: "p".into(), params: Params { zoom: -1.0, ..Default::default() } }).unwrap();
+        assert_eq!(h.state.lock().unwrap().params["p"].zoom, 0.0);
     }
 }
